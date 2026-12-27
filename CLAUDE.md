@@ -2,10 +2,9 @@
 
 ## Package Overview
 
-`@rmdes/indiekit-endpoint-podroll` is a podcast aggregation plugin for Indiekit. It syncs podcast episodes from a FreshRSS instance (via its Google Reader API), caches them in MongoDB, and provides public JSON APIs for displaying a podcast roll page with episode listings and OPML sidebar on your site's frontend.
+`@rmdes/indiekit-endpoint-podroll` is a podcast aggregation plugin for Indiekit. It reads episodes from the RSS feed of each podcast in an OPML list, or from a FreshRSS instance when `episodesUrl` is set (via its Google Reader API), caches them in MongoDB, and provides public JSON APIs for displaying a podcast roll page with episode listings and OPML sidebar on your site's frontend.
 
 **Package Name:** `@rmdes/indiekit-endpoint-podroll`
-**Version:** 1.0.9
 **Type:** ESM module
 **Entry Point:** `index.js`
 
@@ -33,6 +32,8 @@ Think of it as the data layer for a "blogroll, but for podcasts".
 ┌──────────────────────────────────────────────────────────────┐
 │                    PUBLIC JSON APIs                          │
 ├──────────────────────────────────────────────────────────────┤
+│ GET /podrollapi/feed.json → episodes, JSON Feed 1.1          │
+│ GET /podrollapi/subscriptions.opml → podcasts, OPML          │
 │ GET /podrollapi/api/episodes → JSON list                     │
 │ GET /podrollapi/api/episodes/:id → Single episode JSON       │
 │ GET /podrollapi/api/sources → OPML parsed as JSON            │
@@ -70,6 +71,21 @@ const sourcesResponse = await fetch('/podrollapi/api/sources');
 const { items: sources, categories } = await sourcesResponse.json();
 // ... render OPML sidebar
 ```
+
+## Two sources of episodes
+
+- **No `episodesUrl`** (`lib/feeds.js`): sources are synced first, then each feed is
+  read, 4 at a time, with ETag/Last-Modified. Episodes carry `via: "feed"`. Those of
+  podcasts no longer listed, and the oldest over `maxEpisodes`, are deleted.
+- **`episodesUrl` set** (`syncEpisodes` in `lib/sync.js`): FreshRSS supplies the
+  episodes, which have no `via` and are never pruned. Never delete an episode
+  without matching `via: "feed"`: rmendes.net holds thousands from FreshRSS.
+
+New public consumers use `feed.json` and `subscriptions.opml` (`lib/open-formats.js`).
+`/api/*` stays for indiekit-eleventy-theme.
+
+Do not test for a database in `init()`: Indiekit opens it after plug-ins are
+initialised. `startSync` looks it up each time it runs.
 
 ## MongoDB Collections
 
@@ -674,14 +690,6 @@ curl "https://freshrss.example/api/query.php?user=USER&t=TOKEN&f=greader&nb=10"
 curl "https://freshrss.example/api/query.php?user=USER&t=TOKEN&f=opml"
 ```
 
-## Startup Gate
-
-This plugin uses `@rmdes/indiekit-startup-gate` to defer background tasks until the host signals readiness (after Eleventy build completes). This prevents resource contention during the build.
-
-**Deferred:** `startSync()` — periodic podcast episode sync
-**Immediate:** Routes, indexes, collection registration
-
-See workspace CLAUDE.md for the full startup-gate pattern. Any new background tasks added to this plugin MUST be wrapped in `waitForReady()`.
 
 ## Future Improvements
 
@@ -690,6 +698,4 @@ See workspace CLAUDE.md for the full startup-gate pattern. Any new background ta
 - Per-podcast episode lists (filter by `origin.title`)
 - Mark-played state (requires user accounts)
 - Audio player embed codes
-- RSS feed output (convert back to RSS for compatibility)
-- Alternative sources (direct podcast feeds without FreshRSS)
 - Pagination with cursor-based paging (currently offset-based)

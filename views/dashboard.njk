@@ -86,6 +86,8 @@
   {# API Endpoints #}
   {% call section({ title: __("podroll.apiEndpoints") }) %}
     <ul class="podroll-api-list">
+      <li><a href="{{ mountPath }}/feed.json"><code>{{ mountPath }}/feed.json</code></a> - JSON Feed</li>
+      <li><a href="{{ mountPath }}/subscriptions.opml"><code>{{ mountPath }}/subscriptions.opml</code></a> - OPML</li>
       <li><code>GET {{ mountPath }}/api/episodes</code> - {{ __("podroll.apiEpisodes") }}</li>
       <li><code>GET {{ mountPath }}/api/sources</code> - {{ __("podroll.apiSources") }}</li>
       <li><code>GET {{ mountPath }}/api/status</code> - {{ __("podroll.apiStatus") }}</li>

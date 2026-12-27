@@ -1,7 +1,7 @@
 {
   "podroll": {
     "title": "Podroll",
-    "description": "Podcast subscriptions aggregated from FreshRSS",
+    "description": "The podcasts you follow and their latest episodes",
     "stats": "Statistics",
     "episodeCount": "Episodes",
     "sourceCount": "Podcast Sources",
@@ -11,9 +11,9 @@
     "configuration": "Feed Sources",
     "configurationHelp": "URLs for the podcast data that powers the /podroll page. Saved settings override environment variables.",
     "episodesUrl": "Episodes JSON Feed URL",
-    "episodesUrlHelp": "FreshRSS greader API URL for podcast episodes",
+    "episodesUrlHelp": "Optional: FreshRSS greader API URL. Leave empty to read episodes from the feed of each podcast in your OPML list",
     "opmlUrl": "Subscriptions OPML URL",
-    "opmlUrlHelp": "OPML export URL for the podcast subscriptions sidebar",
+    "opmlUrlHelp": "Address of the OPML list of podcasts you follow",
     "saveSettings": "Save Settings",
     "settingsSaved": "Settings saved successfully",
     "syncInterval": "Sync Interval",
