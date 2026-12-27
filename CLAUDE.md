@@ -2,7 +2,7 @@
 
 ## Package Overview
 
-`@rmdes/indiekit-endpoint-podroll` is a podcast aggregation plugin for Indiekit. It reads episodes from the RSS feed of each podcast in an OPML list, or from a FreshRSS instance when `episodesUrl` is set (via its Google Reader API), caches them in MongoDB, and provides public JSON APIs for displaying a podcast roll page with episode listings and OPML sidebar on your site's frontend.
+`@rmdes/indiekit-endpoint-podroll` is a podcast aggregation plugin for Indiekit. It reads episodes from the RSS feed of each podcast in an OPML list, or from a FreshRSS instance when `episodesUrl` is set (via its Google Reader API), caches them in the database, and publishes JSON Feed, OPML and JSON APIs for displaying a podcast roll page with episode listings and OPML sidebar on your site's frontend.
 
 **Package Name:** `@rmdes/indiekit-endpoint-podroll`
 **Type:** ESM module
@@ -24,9 +24,10 @@ Think of it as the data layer for a "blogroll, but for podcasts".
 ├──────────────────────────────────────────────────────────────┤
 │ setInterval (15 min default)                                 │
 │   ↓                                                           │
-│ fetchEpisodes(FreshRSS API) → transform → MongoDB            │
+│ fetchOpmlSources(OPML list) → parse → podrollSources         │
 │   ↓                                                           │
-│ fetchOpmlSources(FreshRSS OPML) → parse → MongoDB            │
+│ syncFeeds(feed of each podcast) → podrollEpisodes            │
+│ or, with episodesUrl, fetchEpisodes(FreshRSS API)            │
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
@@ -46,7 +47,7 @@ Think of it as the data layer for a "blogroll, but for podcasts".
 │ GET /podrollapi/ → Dashboard (stats, manual sync)            │
 │ POST /podrollapi/sync → Trigger sync now                     │
 │ POST /podrollapi/clear-resync → Clear and re-sync            │
-│ POST /podrollapi/settings → Save FreshRSS URLs               │
+│ POST /podrollapi/settings → Save list and FreshRSS URLs      │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -92,16 +93,17 @@ Beta 32 does: `replaceOne` with `upsert`, not `updateOne`; no `skip`, `$nin`,
 Do not test for a database in `init()`: Indiekit opens it after plug-ins are
 initialised. `startSync` looks it up each time it runs.
 
-## MongoDB Collections
+## Collections
+
+On MongoDB documents also have an `_id`. The plugin does not use it.
 
 ### `podrollEpisodes`
 
-Stores podcast episodes from FreshRSS.
+Stores podcast episodes.
 
 ```javascript
 {
-  _id: ObjectId,
-  id: "tag:google.com,2005:reader/item/...", // FreshRSS ID (unique)
+  id: "tag:google.com,2005:reader/item/...", // FreshRSS ID, or one made from the feed
   guid: "https://podcast.example/ep123",      // Episode GUID
   title: "Episode 42: The Answer",
   url: "https://podcast.example/ep123",       // Episode page URL
@@ -125,21 +127,17 @@ Stores podcast episodes from FreshRSS.
 ```
 
 **Key Fields:**
-- `id`: FreshRSS unique ID (used for deduplication)
+- `id`: unique ID (used for deduplication)
+- `via`: `"feed"` when read from the podcast's feed, absent when from FreshRSS
 - `enclosure.url`: The actual audio file - THIS IS WHAT AUDIO PLAYERS NEED
 - `origin`: Metadata about the podcast source
 
-**Indexes:**
-- `{ id: 1 }` - Unique index for deduplication
-- `{ published: -1 }` - Sort by date for API queries
-
 ### `podrollSources`
 
-Stores podcast feeds from FreshRSS OPML export (for sidebar).
+Stores the podcasts on the OPML list (for sidebar).
 
 ```javascript
 {
-  _id: ObjectId,
   title: "The Example Podcast",
   xmlUrl: "https://podcast.example/feed.xml",
   htmlUrl: "https://podcast.example",
@@ -154,9 +152,6 @@ Stores podcast feeds from FreshRSS OPML export (for sidebar).
 
 **Replacement Strategy:** This collection is **cleared and re-populated** on every sync (unlike episodes which are upserted).
 
-**Indexes:**
-- `{ category: 1, order: 1 }` - Group and sort by category
-
 ### `podrollMeta`
 
 Stores sync metadata and user settings.
@@ -164,16 +159,13 @@ Stores sync metadata and user settings.
 ```javascript
 // Sync metadata (auto-created by sync process)
 {
-  _id: ObjectId,
   key: "lastEpisodesSync",
   timestamp: "2026-02-13T14:30:00.000Z",
   episodeCount: 200,
-  inserted: 15,
-  updated: 3
+  inserted: 15
 }
 
 {
-  _id: ObjectId,
   key: "lastSourcesSync",
   timestamp: "2026-02-13T14:30:00.000Z",
   sourceCount: 70
@@ -181,7 +173,6 @@ Stores sync metadata and user settings.
 
 // User settings (saved from admin UI)
 {
-  _id: ObjectId,
   key: "settings",
   episodesUrl: "https://freshrss.example/api/query.php?user=USER&t=TOKEN&f=greader",
   opmlUrl: "https://freshrss.example/api/query.php?user=USER&t=TOKEN&f=opml",
@@ -199,7 +190,7 @@ Stores sync metadata and user settings.
 - Exports `PodrollEndpoint` class
 - Defines protected routes (admin dashboard, settings, sync)
 - Defines public routes (JSON APIs)
-- Initializes MongoDB collections
+- Adds collections
 - Starts background sync on `init()`
 - Stores config and database getter in `application` for controller access
 
@@ -207,7 +198,7 @@ Stores sync metadata and user settings.
 
 **`lib/controllers/dashboard.js`**
 - `get()` - Render admin dashboard with stats and config form
-- `saveSettings()` - Save FreshRSS URLs to `podrollMeta.settings`
+- `saveSettings()` - Save the list and FreshRSS URLs to `podrollMeta.settings`
 - `sync()` - Trigger manual sync now (redirects back to dashboard)
 - `clearResync()` - Delete all episodes/sources, then sync (preserves settings)
 - `status()` - Public API for sync health and counts
@@ -226,7 +217,7 @@ const effectiveUrls = {
 - `list()` - GET /api/episodes - Paginated episode list
   - Query params: `limit` (max 200), `offset`, `source` (filter by podcast title)
   - Returns: `{ items, total, limit, offset, hasMore }`
-- `get()` - GET /api/episodes/:id - Single episode by FreshRSS ID
+- `get()` - GET /api/episodes/:id - Single episode by ID
 
 **`lib/controllers/sources.js`**
 - `list()` - GET /api/sources - List podcast sources from OPML
@@ -240,18 +231,19 @@ const effectiveUrls = {
 Core sync functions and background scheduler.
 
 **`runSync(db, options)`**
-- Runs both `syncEpisodes()` and `syncSources()` in parallel
+- With `episodesUrl`: runs `syncEpisodes()` and `syncSources()` in parallel
+- Without: runs `syncSources()`, then `syncFeeds()` (`lib/feeds.js`)
 - Returns combined results with timestamp
 
-**`syncEpisodes(db, options)`**
+**`syncEpisodes(db, options)`** (FreshRSS only)
 1. Fetch episodes from FreshRSS greader API
 2. Transform FreshRSS format to plugin schema
 3. Upsert episodes (by `id` field)
 4. Update `podrollMeta.lastEpisodesSync` with stats
-5. Return `{ success, total, inserted, updated }`
+5. Return `{ success, total, inserted }`
 
 **`syncSources(db, options)`**
-1. Fetch OPML XML from FreshRSS
+1. Fetch the OPML list, or read the uploaded one
 2. Parse XML with `xml2js`
 3. Extract `<outline>` elements (handles nested categories)
 4. **Delete all existing sources** (`deleteMany({})`)
@@ -314,7 +306,7 @@ FreshRSS returns XML-encoded URLs (e.g., `&amp;` → `&`). This function decodes
 
 **`fetchOpmlSources(url, timeout)`**
 
-Parses FreshRSS OPML export:
+Parses an OPML list:
 
 ```xml
 <opml version="2.0">
@@ -337,24 +329,17 @@ Returns array of sources with `category` field.
 ## Configuration
 
 ```javascript
-import PodrollEndpoint from "@rmdes/indiekit-endpoint-podroll";
-
 export default {
-  plugins: [
-    new PodrollEndpoint({
-      episodesUrl: "https://freshrss.example/api/query.php?user=USER&t=TOKEN&f=greader",
-      opmlUrl: "https://freshrss.example/api/query.php?user=USER&t=TOKEN&f=opml",
-      syncInterval: 900000,   // 15 minutes (default)
-      maxEpisodes: 200,       // Max episodes to cache (default 200)
-      fetchCount: 200,        // Items to request from FreshRSS (default 200)
-      fetchTimeout: 15000,    // Fetch timeout in ms (default 15s)
-      mountPath: "/podrollapi", // Default
-    }),
-  ],
+  plugins: ["@rmdes/indiekit-endpoint-podroll"],
+  "@rmdes/indiekit-endpoint-podroll": {
+    opmlUrl: "https://example.com/podcasts.opml",
+  },
 };
 ```
 
 ### FreshRSS API URLs
+
+Only when episodes come from FreshRSS.
 
 **Episodes URL** (greader API):
 ```
@@ -372,10 +357,11 @@ Get your token from FreshRSS: **Settings → API Management → Create new token
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `episodesUrl` | (required) | FreshRSS greader API URL with auth |
-| `opmlUrl` | "" | FreshRSS OPML export URL (optional) |
+| `opmlUrl` | "" | Address of an OPML list of podcasts |
+| `opmlUpload` | "" | OPML list as text, used instead of `opmlUrl` |
+| `episodesUrl` | "" | FreshRSS greader API URL with auth (optional) |
 | `syncInterval` | 900000 | Sync interval in ms (15 min) |
-| `maxEpisodes` | 200 | Max episodes to store |
+| `maxEpisodes` | 200 | Episodes to keep; with FreshRSS, episodes to store at each sync |
 | `fetchCount` | 200 | Items to request from FreshRSS (nb parameter) |
 | `fetchTimeout` | 15000 | HTTP fetch timeout (ms) |
 | `mountPath` | "/podrollapi" | Base path for all routes |
@@ -398,7 +384,7 @@ Get your token from FreshRSS: **Settings → API Management → Create new token
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/podrollapi/` | Admin dashboard |
-| POST | `/podrollapi/settings` | Save FreshRSS URLs |
+| POST | `/podrollapi/settings` | Save list and FreshRSS URLs |
 | POST | `/podrollapi/sync` | Trigger manual sync |
 | POST | `/podrollapi/clear-resync` | Clear all data and re-sync |
 
@@ -540,7 +526,7 @@ module.exports = async function() {
 The protected admin UI (`/podrollapi/`) shows:
 
 - **Stats**: Episode count, source count, last sync times
-- **Settings Form**: Edit FreshRSS URLs (overrides env vars)
+- **Settings Form**: Edit the list and FreshRSS URLs (overrides env vars)
 - **Manual Sync Button**: Trigger sync immediately
 - **Clear & Re-Sync Button**: Delete all data and sync fresh
 
@@ -571,10 +557,10 @@ FreshRSS's greader API defaults to returning only 20 items. The plugin appends `
 If you have more than 200 subscribed podcasts with recent episodes, increase `fetchCount`:
 
 ```javascript
-new PodrollEndpoint({
+"@rmdes/indiekit-endpoint-podroll": {
   fetchCount: 500,
   maxEpisodes: 500,
-})
+}
 ```
 
 ### OPML Replacement Strategy
@@ -583,7 +569,7 @@ Unlike episodes (which are upserted), sources are **replaced entirely** on every
 1. `deleteMany({})` - Clear all sources
 2. `insertMany(sources)` - Insert fresh sources
 
-This ensures the sidebar always matches your current FreshRSS subscriptions, but means any manual edits to the `podrollSources` collection will be lost.
+This ensures the sidebar always matches the current list, but means any manual edits to the `podrollSources` collection will be lost.
 
 ### HTML Entity Encoding
 
@@ -599,26 +585,19 @@ Sync runs in background - it does NOT block server startup.
 
 ### Episode Deduplication
 
-Episodes are deduplicated by FreshRSS's `frss:id` field (stored as `id` in plugin schema). If FreshRSS changes an episode's ID, it will be added as a new episode.
+Episodes are deduplicated by `id`: FreshRSS's `frss:id` field, or an ID made from the feed. If it changes, it will be added as a new episode.
 
 ### Max Episodes Limit
 
-Only the first `maxEpisodes` items from FreshRSS are stored (after fetching `fetchCount` items). Sorted by published date descending.
-
-```javascript
-const episodes = rawEpisodes
-  .map(transformEpisode)
-  .slice(0, maxEpisodes);
-```
-
-If you need older episodes, increase both `fetchCount` and `maxEpisodes`.
+- **Feeds:** the newest `maxEpisodes` are kept, at most 10 per podcast.
+- **FreshRSS:** the first `maxEpisodes` items are stored at each sync, after fetching `fetchCount`. Older ones stay until "Clear & Re-Sync".
 
 ## Common Issues
 
 **Q: Episodes not syncing?**
-- Check FreshRSS API URL is correct and includes auth token
-- Check Indiekit logs for `[Podroll] Fetching episodes...`
-- Verify FreshRSS has podcasts subscribed (not just RSS blogs)
+- Check a list of podcasts is set, and that their feeds answer
+- With FreshRSS: check the API URL is correct and includes the auth token, and that podcasts are subscribed (not just RSS blogs)
+- Check Indiekit logs for `[Podroll]`
 - Try "Clear & Re-Sync" from dashboard
 
 **Q: Audio files not playing?**
@@ -627,20 +606,20 @@ If you need older episodes, increase both `fetchCount` and `maxEpisodes`.
 - Check if URL has HTML entities (should be decoded automatically)
 
 **Q: Sources list is empty?**
-- OPML sync is optional - check `opmlUrl` is configured
-- FreshRSS OPML export must be public or include auth token
+- Check `opmlUrl` is set, or a list uploaded
+- The address must be public or include an auth token
 
 **Q: Old episodes disappearing?**
-- Check `maxEpisodes` config - default is 200
+- Without FreshRSS, only the newest `maxEpisodes` are kept - default is 200
 - Increase if you need more history
 
 **Q: Sync not running?**
-- Background sync requires `episodesUrl` to be configured
+- Background sync requires a list of podcasts, or `episodesUrl`
 - Check logs for `[Podroll] Background sync started`
-- Database must be available (MongoDB)
+- A database must be available
 
 **Q: Dashboard settings not saving?**
-- Check MongoDB connection
+- Check the database connection
 - Check browser console for errors
 - Settings are stored in `podrollMeta.settings`
 
@@ -679,7 +658,7 @@ curl -X POST https://your-site.example/podrollapi/sync \
   -H "Cookie: session=YOUR_SESSION"
 ```
 
-**Inspect MongoDB:**
+**Inspect the database (MongoDB):**
 ```javascript
 db.podrollEpisodes.find().sort({ published: -1 }).limit(5)
 db.podrollSources.find()
