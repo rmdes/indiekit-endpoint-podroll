@@ -4,9 +4,9 @@ import path from "node:path";
 
 import { dashboardController } from "./lib/controllers/dashboard.js";
 import { episodesController } from "./lib/controllers/episodes.js";
+import { openFormatsController } from "./lib/controllers/open-formats.js";
 import { sourcesController } from "./lib/controllers/sources.js";
 import { startSync } from "./lib/sync.js";
-import { waitForReady } from "@rmdes/indiekit-startup-gate";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -76,9 +76,13 @@ export default class PodrollEndpoint {
 
   /**
    * Public routes (no authentication required)
-   * Read-only JSON API endpoints for frontend
+   * Read-only data for any website or theme
    */
   get routesPublic() {
+    // Open formats: episodes as JSON Feed, podcasts as OPML
+    publicRouter.get("/feed.json", openFormatsController.episodes);
+    publicRouter.get("/subscriptions.opml", openFormatsController.podcasts);
+
     // Episodes API (read-only)
     publicRouter.get("/api/episodes", episodesController.list);
     publicRouter.get("/api/episodes/:id", episodesController.get);
@@ -107,19 +111,12 @@ export default class PodrollEndpoint {
     // Store database getter for controller access
     Indiekit.config.application.getPodrollDb = () => Indiekit.database;
 
-    // Start background sync if database is available
-    // Note: episodesUrl may be empty in env vars but configured via DB settings
-    // (saved from admin dashboard). startSync checks DB settings via
-    // getEffectiveSyncOptions before each sync run.
-    if (Indiekit.config.application.mongodbUrl) {
-      this._stopGate = waitForReady(
-        () => startSync(Indiekit, this.options),
-        { label: "Podroll" },
-      );
-    }
+    // Episodes and podcasts may be configured later, from the admin dashboard;
+    // each sync reads the settings saved there.
+    this._stopSync = startSync(Indiekit, this.options);
   }
 
   destroy() {
-    this._stopGate?.();
+    this._stopSync?.();
   }
 }
