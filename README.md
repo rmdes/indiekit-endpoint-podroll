@@ -8,7 +8,7 @@ The plug-in collects and publishes. It does not add a page to your website: your
 
 `npm install @rmdes/indiekit-endpoint-podroll`
 
-Requires a MongoDB database.
+Requires a database. Any of Indiekit’s database adapters works.
 
 ## Usage
 

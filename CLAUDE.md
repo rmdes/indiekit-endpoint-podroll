@@ -84,6 +84,11 @@ const { items: sources, categories } = await sourcesResponse.json();
 New public consumers use `feed.json` and `subscriptions.opml` (`lib/open-formats.js`).
 `/api/*` stays for indiekit-eleventy-theme.
 
+Use only Indiekit's [Collection API](https://getindiekit.com/api/add-collection), so
+that SQLite works too, and only the part the MongoDB driver shares, so that
+Beta 32 does: `replaceOne` with `upsert`, not `updateOne`; no `skip`, `$nin`,
+`$regex` or `$contains`. The test database throws on anything else.
+
 Do not test for a database in `init()`: Indiekit opens it after plug-ins are
 initialised. `startSync` looks it up each time it runs.
 

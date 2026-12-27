@@ -1,11 +1,18 @@
-/** The few MongoDB operations this plugin uses, in memory. */
+/**
+ * Indiekit's Collection API, in memory: the part this plug-in uses. Anything
+ * outside that API throws, as it does on SQLite.
+ * @see {@link https://getindiekit.com/api/add-collection}
+ */
 const get = (doc, key) => key.split(".").reduce((o, k) => o?.[k], doc);
 const matches = (doc, query) =>
   Object.entries(query).every(([key, want]) => {
     const value = get(doc, key);
-    if (want?.$in) return want.$in.includes(value);
-    if (want?.$nin) return !want.$nin.includes(value);
-    return value === want;
+    if (want === null || typeof want !== "object") return value === want;
+    return Object.entries(want).every(([operator, operand]) => {
+      if (operator === "$in") return operand.includes(value);
+      if (operator === "$ne") return value !== operand;
+      throw new Error(`${operator} is not in the Collection API`);
+    });
   });
 
 class Collection {
@@ -29,20 +36,15 @@ class Collection {
         });
         return cursor;
       },
-      skip: (n) => ((docs = docs.slice(n)), cursor),
       limit: (n) => ((docs = docs.slice(0, n)), cursor),
       toArray: async () => docs,
     };
     return cursor;
   }
-  async updateOne(query, { $set }, { upsert } = {}) {
-    const doc = await this.findOne(query);
-    if (doc) {
-      Object.assign(doc, $set);
-      return { upsertedCount: 0, modifiedCount: 1 };
-    }
-    if (upsert) this.docs.push({ ...query, ...$set });
-    return { upsertedCount: upsert ? 1 : 0, modifiedCount: 0 };
+  async replaceOne(query, replacement, { upsert } = {}) {
+    const index = this.docs.findIndex((doc) => matches(doc, query));
+    if (index >= 0) this.docs[index] = replacement;
+    else if (upsert) this.docs.push(replacement);
   }
   async insertMany(docs) {
     this.docs.push(...docs);
