@@ -118,6 +118,14 @@ describe("sync without FreshRSS", () => {
     assert.deepEqual(guids(), ["ep-1", "ep-2", "ep-3"]);
   });
 
+  it("keeps the list and its episodes when the OPML comes back empty", async () => {
+    await sync(["/a", "/b"]);
+    const result = await sync([]);
+    assert.equal(result.sources.success, false);
+    assert.equal(db.collection("podrollSources").docs.length, 2);
+    assert.deepEqual(guids(), ["ep-1", "ep-2", "ep-3"]);
+  });
+
   it("keeps only the newest maxEpisodes", async () => {
     await sync(["/a", "/b"], { maxEpisodes: 2 });
     assert.deepEqual(guids(), ["ep-2", "ep-3"]);
