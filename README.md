@@ -23,9 +23,25 @@ Add `@rmdes/indiekit-endpoint-podroll` to your list of plug-ins, specifying opti
 }
 ```
 
-Then open **Podroll** in Indiekit and give it your list of podcasts, as an OPML file or the address of one. Most podcast apps can export it. Episodes are read from the feed of each podcast.
+Then open **Podroll** in Indiekit, and tell it which podcasts you follow, in one of two ways.
 
-If you follow your podcasts in [FreshRSS](https://freshrss.org), you can give its API address instead, and episodes are read from there.
+### Follow podcasts from FreshRSS
+
+If you use [FreshRSS](https://freshrss.org), keep subscribing and unsubscribing there. At every sync, the plug-in takes over your subscriptions and their new episodes: a podcast you add in FreshRSS appears by itself.
+
+In FreshRSS, make a [user query](https://freshrss.github.io/FreshRSS/en/users/user_queries.html) for your podcasts, for example for the category they are in, and share it. That gives you the two addresses to fill in: one ending with `f=opml`, for the subscriptions, and one ending with `f=greader`, for the episodes.
+
+### Use a list of your own
+
+Export your subscriptions from your podcast app as an OPML file, and upload it. The plug-in reads the feed of each podcast itself. No other software is needed.
+
+The address of an OPML list works too, for a list kept elsewhere: fill in the address of the subscriptions, and leave the one of the episodes empty.
+
+### Syncing
+
+The plug-in syncs when you save, every 15 minutes, and when you choose **Sync Now**. Podcasts that could not be read are listed on the page with the reason, and keep the episodes they had.
+
+**Clear & Re-sync** replaces the stored episodes with those that can be fetched now. FreshRSS and podcast feeds only have recent ones, so older episodes are lost. Nothing is deleted when fetching fails.
 
 The list and its feed addresses are public. Leave out private feeds, such as a paid subscription with a personal address.
 
@@ -34,7 +50,7 @@ The list and its feed addresses are public. Leave out private feeds, such as a p
 | Option | Type | Description |
 | :--- | :--- | :--- |
 | `mountPath` | `string` | Path to the admin page and the data. _Optional_, defaults to `/podrollapi`. |
-| `opmlUrl` | `string` | Address of an OPML list of podcasts. _Optional_, can be set in Indiekit. |
+| `opmlUrl` | `string` | Address of an OPML list of podcasts, from FreshRSS or elsewhere. _Optional_, can be set in Indiekit. |
 | `episodesUrl` | `string` | FreshRSS greader API address (`…/api/query.php?user=USER&t=TOKEN&f=greader`). _Optional_, can be set in Indiekit. When set, episodes come from FreshRSS and not from each podcast's feed. |
 | `syncInterval` | `number` | Milliseconds between updates. _Optional_, defaults to `900000` (15 minutes). |
 | `maxEpisodes` | `number` | Without FreshRSS: how many episodes to keep, at most 10 per podcast. With FreshRSS: how many to store at each update. _Optional_, defaults to `200`. |
@@ -171,7 +187,7 @@ An earlier, plug-in specific API, kept for themes that use it.
 |----------|-------------|
 | `GET /podrollapi/` | Admin dashboard |
 | `POST /podrollapi/sync` | Trigger manual sync |
-| `POST /podrollapi/clear-resync` | Clear cache and re-sync |
+| `POST /podrollapi/clear-resync` | Replace the stored episodes |
 
 ## Episode Response Schema
 

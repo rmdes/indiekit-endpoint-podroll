@@ -23,46 +23,66 @@
     </dl>
   {% endcall %}
 
-  {# Configuration #}
-  {% call section({ title: __("podroll.configuration") }) %}
-    <p class="hint">{{ __("podroll.configurationHelp") }}</p>
-    <form method="post" action="{{ mountPath }}/settings" class="podroll-form" enctype="multipart/form-data">
-      <div class="podroll-field">
-        <label class="label" for="episodesUrl">{{ __("podroll.episodesUrl") }}</label>
-        <span class="hint" id="episodesUrl-hint">{{ __("podroll.episodesUrlHelp") }}</span>
-        <input class="input" type="url" id="episodesUrl" name="episodesUrl" value="{{ config.episodesUrl }}" aria-describedby="episodesUrl-hint" placeholder="https://...">
-      </div>
+  {# What went wrong at the last sync, whoever started it #}
+  {% if lastSync.error or lastSync.failed.length > 0 %}
+  {% call section({ title: __("podroll.problems") }) %}
+    <ul class="podroll-problems">
+      {% if lastSync.error %}<li>{{ lastSync.error }}</li>{% endif %}
+      {% for podcast in lastSync.failed %}
+      <li><strong>{{ podcast.title }}</strong>: {{ podcast.error }}</li>
+      {% endfor %}
+    </ul>
+    <p class="hint">{{ __("podroll.problemsHelp") }}</p>
+  {% endcall %}
+  {% endif %}
+
+  {# Where the podcasts come from: FreshRSS, or an OPML file #}
+  <form method="post" action="{{ mountPath }}/settings" class="podroll-form" enctype="multipart/form-data">
+    {{ prose({ text: __("podroll.configurationHelp") }) }}
+
+    {% call section({ title: __("podroll.freshRss") }) %}
+      {{ prose({ text: __("podroll.freshRssHelp") }) }}
       <div class="podroll-field">
         <label class="label" for="opmlUrl">{{ __("podroll.opmlUrl") }}</label>
         <span class="hint" id="opmlUrl-hint">{{ __("podroll.opmlUrlHelp") }}</span>
-        <input class="input" type="url" id="opmlUrl" name="opmlUrl" value="{{ config.opmlUrl }}" aria-describedby="opmlUrl-hint" placeholder="https://...">
+        <input class="input" type="url" id="opmlUrl" name="opmlUrl" value="{{ config.opmlUrl }}" aria-describedby="opmlUrl-hint" placeholder="https://…&amp;f=opml">
       </div>
+      <div class="podroll-field">
+        <label class="label" for="episodesUrl">{{ __("podroll.episodesUrl") }}</label>
+        <span class="hint" id="episodesUrl-hint">{{ __("podroll.episodesUrlHelp") }}</span>
+        <input class="input" type="url" id="episodesUrl" name="episodesUrl" value="{{ config.episodesUrl }}" aria-describedby="episodesUrl-hint" placeholder="https://…&amp;f=greader">
+      </div>
+    {% endcall %}
+
+    {% call section({ title: __("podroll.ownList") }) %}
+      {{ prose({ text: __("podroll.ownListHelp") }) }}
       <div class="podroll-field">
         <label class="label" for="opmlFile">{{ __("podroll.opmlFile") }}</label>
         <span class="hint" id="opmlFile-hint">{{ __("podroll.opmlFileHelp") }}</span>
         <input class="input" type="file" id="opmlFile" name="opmlFile" accept=".opml,.xml,text/xml,application/xml" aria-describedby="opmlFile-hint">
-        {% if config.hasOpmlUpload %}
-        <p class="hint">{{ __("podroll.opmlFileActive") }}</p>
-        {% endif %}
       </div>
+      {% if config.hasOpmlUpload %}
+      <p class="hint">{{ __("podroll.opmlFileActive") }}</p>
       <div class="podroll-field">
         <label class="checkbox" for="clearOpmlFile">
           <input type="checkbox" id="clearOpmlFile" name="clearOpmlFile" value="1">
           {{ __("podroll.clearOpmlFile") }}
         </label>
       </div>
-      <dl class="podroll-field-static">
-        <dt>{{ __("podroll.syncInterval") }}</dt>
-        <dd>{{ (config.syncInterval / 60000) | round }} {{ __("podroll.minutes") }}</dd>
-      </dl>
-      <div>
-        {{ button({
-          type: "submit",
-          text: __("podroll.saveSettings")
-        }) }}
-      </div>
-    </form>
-  {% endcall %}
+      {% endif %}
+    {% endcall %}
+
+    <dl class="podroll-field-static">
+      <dt>{{ __("podroll.syncInterval") }}</dt>
+      <dd>{{ (config.syncInterval / 60000) | round }} {{ __("podroll.minutes") }}</dd>
+    </dl>
+    <div>
+      {{ button({
+        type: "submit",
+        text: __("podroll.saveSettings")
+      }) }}
+    </div>
+  </form>
 
   {# Actions #}
   {% call section({ title: __("podroll.actions") }) %}
@@ -73,7 +93,7 @@
           text: __("podroll.syncNow")
         }) }}
       </form>
-      <form method="post" action="{{ mountPath }}/clear-resync" style="display: inline;" onsubmit="return confirm('{{ __("podroll.clearConfirm") }}');">
+      <form method="post" action="{{ mountPath }}/clear-resync" style="display: inline;" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ __("podroll.clearConfirmFreshRss" if config.episodesUrl else "podroll.clearConfirm", { count: stats.episodeCount, max: config.maxEpisodes }) }}">
         {{ button({
           classes: "button--secondary",
           type: "submit",

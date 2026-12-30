@@ -46,7 +46,7 @@ Think of it as the data layer for a "blogroll, but for podcasts".
 ├──────────────────────────────────────────────────────────────┤
 │ GET /podrollapi/ → Dashboard (stats, manual sync)            │
 │ POST /podrollapi/sync → Trigger sync now                     │
-│ POST /podrollapi/clear-resync → Clear and re-sync            │
+│ POST /podrollapi/clear-resync → Replace stored episodes      │
 │ POST /podrollapi/settings → Save list and FreshRSS URLs      │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -255,7 +255,9 @@ Core sync functions and background scheduler.
 - Starts background sync:
   - Initial sync after 5 seconds
   - Periodic sync every `syncInterval` (default 15 minutes)
-- Uses `getEffectiveSyncOptions()` to prefer DB settings over env vars
+- `runSync()` takes turns: one sync at a time, and reads the saved settings (`getOptions()`) when its turn comes
+- `startAgain()` fetches first, and only deletes the episodes it replaced
+- What went wrong is kept in `podrollMeta`, key `lastSync`, for the dashboard
 
 ### Data Transformation
 
@@ -386,7 +388,7 @@ Get your token from FreshRSS: **Settings → API Management → Create new token
 | GET | `/podrollapi/` | Admin dashboard |
 | POST | `/podrollapi/settings` | Save list and FreshRSS URLs |
 | POST | `/podrollapi/sync` | Trigger manual sync |
-| POST | `/podrollapi/clear-resync` | Clear all data and re-sync |
+| POST | `/podrollapi/clear-resync` | Fetch, then replace the stored episodes |
 
 ## API Response Schemas
 
@@ -528,7 +530,7 @@ The protected admin UI (`/podrollapi/`) shows:
 - **Stats**: Episode count, source count, last sync times
 - **Settings Form**: Edit the list and FreshRSS URLs (overrides env vars)
 - **Manual Sync Button**: Trigger sync immediately
-- **Clear & Re-Sync Button**: Delete all data and sync fresh
+- **Clear & Re-Sync Button**: Fetch everything, then delete the episodes it replaced
 
 **Settings Persistence:** URLs saved via the dashboard are stored in `podrollMeta.settings` and override the env var config. This allows changing URLs without restarting the server.
 
@@ -565,11 +567,7 @@ If you have more than 200 subscribed podcasts with recent episodes, increase `fe
 
 ### OPML Replacement Strategy
 
-Unlike episodes (which are upserted), sources are **replaced entirely** on every sync:
-1. `deleteMany({})` - Clear all sources
-2. `insertMany(sources)` - Insert fresh sources
-
-This ensures the sidebar always matches the current list, but means any manual edits to the `podrollSources` collection will be lost.
+The stored podcasts follow the OPML list: those no longer on it are deleted, the others are updated in place, one document for each `xmlUrl`. The collection is never emptied on the way, because a website can build during a sync. Manual edits to `podrollSources` are lost.
 
 ### HTML Entity Encoding
 
