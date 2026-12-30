@@ -11,6 +11,7 @@ const matches = (doc, query) =>
     return Object.entries(want).every(([operator, operand]) => {
       if (operator === "$in") return operand.includes(value);
       if (operator === "$ne") return value !== operand;
+      if (operator === "$lt") return typeof value === typeof operand && value < operand;
       throw new Error(`${operator} is not in the Collection API`);
     });
   });
@@ -37,7 +38,7 @@ class Collection {
         return cursor;
       },
       limit: (n) => ((docs = docs.slice(0, n)), cursor),
-      toArray: async () => docs,
+      toArray: async () => docs.map((doc) => ({ ...doc })),
     };
     return cursor;
   }

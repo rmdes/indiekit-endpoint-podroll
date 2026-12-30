@@ -99,7 +99,7 @@ describe("sync without FreshRSS", () => {
     delete feeds["/a"];
     feeds["/b"] = feed([item(3), item(4)], "B");
     const result = await sync(["/a", "/b"]);
-    assert.equal(result.episodes.failed, 1);
+    assert.equal(result.failed.length, 1);
     assert.deepEqual(guids(), ["ep-1", "ep-2", "ep-3", "ep-4"]);
   });
 
