@@ -4,7 +4,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 
 import { parseFeed } from "../lib/feeds.js";
 import { runSync } from "../lib/sync.js";
-import { createDatabase } from "./support/database.js";
+import { createCollections } from "./support/database.js";
 
 const item = (n, extra = "") => `<item>
   <title>Episode ${n} &amp; more</title>
@@ -80,20 +80,20 @@ describe("sync without FreshRSS", () => {
   beforeEach(() => {
     requests = [];
     feeds = { "/a": feed([item(1), item(2)], "A"), "/b": feed([item(3)], "B") };
-    db = createDatabase();
+    db = createCollections();
   });
 
   const opml = (...paths) =>
     `<opml version="2.0"><body>${paths.map((p) => `<outline text="${p}" type="rss" xmlUrl="${base}${p}"/>`).join("")}</body></opml>`;
   const sync = (paths, options) =>
     runSync(db, { episodesUrl: "", opmlUpload: opml(...paths), fetchTimeout: 2000, maxEpisodes: 200, fetchCount: 200, ...options });
-  const guids = () => db.collection("podrollEpisodes").docs.map((d) => d.guid).sort();
+  const guids = () => db.get("podrollEpisodes").docs.map((d) => d.guid).sort();
 
   it("reads every podcast in the OPML list on the first run", async () => {
     const result = await sync(["/a", "/b"]);
     assert.equal(result.error, undefined);
     assert.deepEqual(guids(), ["ep-1", "ep-2", "ep-3"]);
-    assert.ok((await db.collection("podrollMeta").findOne({ key: "lastEpisodesSync" })).timestamp);
+    assert.ok((await db.get("podrollMeta").findOne({ key: "lastEpisodesSync" })).timestamp);
   });
 
   it("keeps the episodes of a feed that fails, and still reads the others", async () => {
@@ -124,7 +124,7 @@ describe("sync without FreshRSS", () => {
     await sync(["/a", "/b"]);
     const result = await sync([]);
     assert.match(result.error, /^OPML/);
-    assert.equal(db.collection("podrollSources").docs.length, 2);
+    assert.equal(db.get("podrollSources").docs.length, 2);
     assert.deepEqual(guids(), ["ep-1", "ep-2", "ep-3"]);
   });
 
@@ -134,7 +134,7 @@ describe("sync without FreshRSS", () => {
   });
 
   it("never removes episodes that came from FreshRSS", async () => {
-    await db.collection("podrollEpisodes").insertMany([
+    await db.get("podrollEpisodes").insertMany([
       { id: "1", guid: "old", published: "2020-01-01T00:00:00.000Z", origin: { feedUrl: "https://gone.example" } },
     ]);
     await sync(["/b"], { maxEpisodes: 1 });

@@ -162,3 +162,19 @@
 .podroll-list .podroll-actions {
   margin-block-start: var(--space-xs);
 }
+
+.podroll-list > .podroll-list__pictured {
+  min-block-size: calc(4rem + 2 * var(--space-s));
+  padding-inline-start: calc(4rem + 2 * var(--space-s));
+  position: relative;
+}
+
+.podroll-artwork {
+  block-size: 4rem;
+  border-radius: 0.25rem;
+  inline-size: 4rem;
+  inset-block-start: var(--space-s);
+  inset-inline-start: var(--space-s);
+  object-fit: cover;
+  position: absolute;
+}

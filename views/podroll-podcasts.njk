@@ -50,7 +50,8 @@
   {% if podcasts.length == 0 %}<p>{{ __("podroll.filter.none") }}</p>{% endif %}
   <ul class="podroll-list">
     {% for podcast in podcasts %}
-    <li>
+    <li{% if podcast.image %} class="podroll-list__pictured"{% endif %}>
+      {% if podcast.image %}<img class="podroll-artwork" src="{{ podcast.image }}" alt="" width="64" height="64" loading="lazy" decoding="async" referrerpolicy="no-referrer">{% endif %}
       <div class="podroll-podcast">
         <h2>{% if podcast.htmlUrl %}<a href="{{ podcast.htmlUrl }}" target="_blank" rel="noopener">{{ podcast.title }}</a>{% else %}{{ podcast.title }}{% endif %}</h2>
         {% if podcast.hidden %}{{ badge({ color: "yellow", text: __("podroll.filter.hidden") }) }}{% endif %}

@@ -3,17 +3,17 @@ import { beforeEach, describe, it } from "node:test";
 
 import { episodesController } from "../lib/controllers/episodes.js";
 import { sourcesController } from "../lib/controllers/sources.js";
-import { createDatabase } from "./support/database.js";
+import { createCollections } from "./support/database.js";
 
 describe("JSON API used by existing themes", () => {
   let db;
   beforeEach(async () => {
-    db = createDatabase();
-    await db.collection("podrollSources").insertMany([
+    db = createCollections();
+    await db.get("podrollSources").insertMany([
       { title: "Lawfare", xmlUrl: "a", category: "News", order: 0 },
       { title: "Law (and) more", xmlUrl: "b", category: "Fun", order: 1 },
     ]);
-    await db.collection("podrollEpisodes").insertMany(
+    await db.get("podrollEpisodes").insertMany(
       [1, 2, 3, 4, 5].map((n) => ({
         id: String(n),
         title: `E${n}`,
@@ -26,7 +26,7 @@ describe("JSON API used by existing themes", () => {
   const call = async (handler, query) => {
     let result;
     await handler(
-      { query, app: { locals: { application: { getPodrollDb: () => db } } } },
+      { query, app: { locals: { application: { collections: db } } } },
       { json: (body) => (result = body), status: (code) => ({ json: (body) => (result = { code, ...body }) }) },
     );
     return result;

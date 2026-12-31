@@ -578,6 +578,12 @@ Episodes of `list` podcasts come from FreshRSS when `episodesUrl` is set. All ot
 
 An uploaded file kept in the settings by versions before 1.3.0 is imported into the own list at the first sync, and then removed.
 
+### Artwork and length
+
+`parseFeed()` reads `image` and `duration` (seconds) for each episode, and `setImage()` keeps the picture of the podcast. Public data falls back from the first to the second (`getArtwork()`). `image: null` means that a feed has none; a podcast without the property is from before 1.4.0, and its feed is read in full once, whatever its `ETag`.
+
+FreshRSS supplies neither. `syncArtwork()` reads the feed of five of its podcasts at each sync, and each again after 30 days.
+
 ### HTML Entity Encoding
 
 FreshRSS returns XML-encoded URLs (e.g., `https://example.com?foo=bar&amp;baz=qux`). The plugin decodes these with `decodeHtmlEntities()` so audio players can fetch the files correctly.

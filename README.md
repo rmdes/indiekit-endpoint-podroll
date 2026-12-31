@@ -74,10 +74,12 @@ After you stop using FreshRSS, the episodes it supplied stay. Choose **Clear & R
 
 | Address | Format |
 | :--- | :--- |
-| `/podrollapi/feed.json` | Latest episodes as [JSON Feed](https://jsonfeed.org). The podcast is the author, the audio file an attachment. `?limit=` sets how many, 50 by default and at most 200. |
+| `/podrollapi/feed.json` | Latest episodes as [JSON Feed](https://jsonfeed.org). The podcast is the author, the audio file an attachment with its length. `image` is the picture of the episode, or of its podcast. `?limit=` sets how many, 50 by default and at most 200. |
 | `/podrollapi/subscriptions.opml` | The podcasts, as [OPML](https://opml.org). |
 
 HTML from podcast feeds is cleaned in `feed.json`, so `content_html` can be shown as it is.
+
+Not every podcast gives artwork or lengths. FreshRSS passes on neither: for its podcasts, the plug-in reads the artwork from their feeds, a few at each sync, and lengths are missing.
 
 ## Show it on your website
 
@@ -209,6 +211,8 @@ An earlier, plug-in specific API, kept for themes that use it.
         "type": "audio/mpeg",
         "length": 12345678
       },
+      "image": "https://podcast.example/artwork.jpg",
+      "duration": 3723,
       "podcast": {
         "title": "Podcast Name",
         "url": "https://podcast.example",
@@ -232,7 +236,8 @@ An earlier, plug-in specific API, kept for themes that use it.
       "title": "Podcast Name",
       "xmlUrl": "https://podcast.example/feed.xml",
       "htmlUrl": "https://podcast.example",
-      "category": "Technology"
+      "category": "Technology",
+      "image": "https://podcast.example/artwork.jpg"
     }
   ],
   "total": 70,

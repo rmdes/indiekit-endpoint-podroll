@@ -5,7 +5,7 @@ import { after, before, beforeEach, describe, it, mock } from "node:test";
 import { dashboardController } from "../lib/controllers/dashboard.js";
 import { parseOpml } from "../lib/opml.js";
 import { runSync, startAgain } from "../lib/sync.js";
-import { createDatabase } from "./support/database.js";
+import { createCollections } from "./support/database.js";
 
 const item = (n) =>
   `<item><title>E${n}</title><guid>ep-${n}</guid><pubDate>${new Date(Date.UTC(2026, 0, n)).toUTCString()}</pubDate></item>`;
@@ -17,8 +17,8 @@ let server, base, pages, requests, db;
 const options = (extra) => ({ episodesUrl: "", opmlUrl: "", opmlUpload: "", fetchTimeout: 2000, maxEpisodes: 200, fetchCount: 200, ...extra });
 const opml = (...paths) =>
   `<opml version="2.0"><body>${paths.map((path) => `<outline text="Pod ${path}" xmlUrl="${base}${path}"/>`).join("")}</body></opml>`;
-const guids = () => db.collection("podrollEpisodes").docs.map(({ guid }) => guid).sort();
-const podcasts = () => db.collection("podrollSources").docs.map(({ xmlUrl }) => xmlUrl.replace(base, ""));
+const guids = () => db.get("podrollEpisodes").docs.map(({ guid }) => guid).sort();
+const podcasts = () => db.get("podrollSources").docs.map(({ xmlUrl }) => xmlUrl.replace(base, ""));
 
 before(async () => {
   mock.method(console, "log", () => {});
@@ -39,7 +39,7 @@ after(() => server.close());
 beforeEach(() => {
   requests = [];
   pages = { "/a": feed(1, 2), "/b": feed(3) };
-  db = createDatabase();
+  db = createCollections();
 });
 
 describe("OPML", () => {
@@ -67,7 +67,7 @@ describe("one sync at a time", () => {
   it("never lists a podcast twice, nor empties the list on the way", async () => {
     const seen = new Set();
     pages["/a"] = async () => {
-      seen.add((await db.collection("podrollSources").countDocuments()));
+      seen.add((await db.get("podrollSources").countDocuments()));
       return feed(1);
     };
     const list = options({ opmlUpload: opml("/a", "/b") });
@@ -78,13 +78,13 @@ describe("one sync at a time", () => {
 
   it("repairs a list that has podcasts twice, and keeps the order of the file", async () => {
     const twice = { title: "Old", xmlUrl: `${base}/a`, order: 0 };
-    await db.collection("podrollSources").insertMany([twice, { ...twice }]);
+    await db.get("podrollSources").insertMany([twice, { ...twice }]);
     await runSync(db, options({ opmlUpload: opml("/b", "/a") }));
-    assert.deepEqual(db.collection("podrollSources").docs.toSorted((x, y) => x.order - y.order).map(({ title }) => title), ["Pod /b", "Pod /a"]);
+    assert.deepEqual(db.get("podrollSources").docs.toSorted((x, y) => x.order - y.order).map(({ title }) => title), ["Pod /b", "Pod /a"]);
   });
 
   it("goes on after a sync that broke", async () => {
-    const broken = { collection: () => { throw new Error("database is gone"); } };
+    const broken = { get: () => { throw new Error("database is gone"); } };
     await assert.rejects(runSync(broken, options()));
     await runSync(db, options({ opmlUpload: opml("/a") }));
     assert.deepEqual(podcasts(), ["/a"]);
@@ -105,7 +105,7 @@ describe("the result of a sync", () => {
   it("says what is wrong with the list or FreshRSS, and remembers it for the page", async () => {
     const { error } = await runSync(db, options({ opmlUrl: `${base}/gone.opml`, episodesUrl: `${base}/gone.json?x=1` }));
     assert.match(error, /HTTP 503/);
-    assert.equal((await db.collection("podrollMeta").findOne({ key: "lastSync" })).error, error);
+    assert.equal((await db.get("podrollMeta").findOne({ key: "lastSync" })).error, error);
     assert.equal((await runSync(db, options())).empty, true);
   });
 
@@ -121,7 +121,7 @@ describe("starting again", () => {
   const old = (n) => ({ id: `old${n}`, guid: `old-${n}`, published: "2015-01-01T00:00:00.000Z", fetchedAt: "2020-01-01T00:00:00.000Z", origin: { feedUrl: "x" } });
 
   it("deletes nothing when FreshRSS does not answer, or has nothing", async () => {
-    await db.collection("podrollEpisodes").insertMany([old(1), old(2)]);
+    await db.get("podrollEpisodes").insertMany([old(1), old(2)]);
     const freshRss = options({ episodesUrl: `${base}/fresh?x=1` });
     assert.match((await startAgain(db, freshRss)).error, /503/);
     pages["/fresh?x=1&nb=200"] = fresh();
@@ -130,7 +130,7 @@ describe("starting again", () => {
   });
 
   it("replaces the episodes once the new ones are there", async () => {
-    await db.collection("podrollEpisodes").insertMany([old(1), old(2)]);
+    await db.get("podrollEpisodes").insertMany([old(1), old(2)]);
     pages["/fresh?x=1&nb=200"] = fresh(1, 2);
     const result = await startAgain(db, options({ episodesUrl: `${base}/fresh?x=1` }));
     assert.equal(result.error, undefined);
@@ -140,8 +140,8 @@ describe("starting again", () => {
   it("reads every feed in full, and keeps the episodes of those that fail", async () => {
     const list = options({ opmlUpload: opml("/a", "/b") });
     await runSync(db, list);
-    await db.collection("podrollEpisodes").insertMany([old(1)]);
-    for (const doc of db.collection("podrollEpisodes").docs) doc.fetchedAt = "2020-01-01T00:00:00.000Z";
+    await db.get("podrollEpisodes").insertMany([old(1)]);
+    for (const doc of db.get("podrollEpisodes").docs) doc.fetchedAt = "2020-01-01T00:00:00.000Z";
     delete pages["/b"];
     const result = await startAgain(db, list);
     assert.equal(result.failed.length, 1);
@@ -149,7 +149,7 @@ describe("starting again", () => {
   });
 
   it("deletes nothing when every feed fails, or there is no podcast", async () => {
-    await db.collection("podrollEpisodes").insertMany([old(1)]);
+    await db.get("podrollEpisodes").insertMany([old(1)]);
     await startAgain(db, options());
     pages = {};
     await startAgain(db, options({ opmlUpload: opml("/a") }));
@@ -165,7 +165,7 @@ describe("the page", () => {
       files,
       session: {},
       __: (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key),
-      app: { locals: { application: { getPodrollDb: () => db, podrollConfig: options(config) } } },
+      app: { locals: { application: { collections: db, podrollConfig: options(config) } } },
     };
     let rendered;
     const response = {
@@ -188,7 +188,7 @@ describe("the page", () => {
     assert.match(feeds.message.content, /Pod \/gone \(HTTP 503\)/);
     const fine = await call("sync", { config: { opmlUpload: opml("/a") } });
     assert.equal(fine.message.type, "success");
-    db = createDatabase();
+    db = createCollections();
     assert.equal((await call("sync")).message.type, "error", "nothing to sync");
   });
 
@@ -200,12 +200,12 @@ describe("the page", () => {
     await runSync(db, options());
     assert.deepEqual(podcasts(), ["/a"]);
     assert.deepEqual(guids(), ["ep-1", "ep-2"]);
-    assert.equal((await db.collection("podrollMeta").findOne({ key: "settings" })).episodesUrl, "");
+    assert.equal((await db.get("podrollMeta").findOne({ key: "settings" })).episodesUrl, "");
   });
 
   it("shows what went wrong last time, also when the timer ran it", async () => {
     await runSync(db, options({ opmlUpload: opml("/a", "/gone") }));
-    const { failed } = await db.collection("podrollMeta").findOne({ key: "lastSync" });
+    const { failed } = await db.get("podrollMeta").findOne({ key: "lastSync" });
     assert.deepEqual(failed, [{ title: "Pod /gone", error: "HTTP 503" }]);
     assert.equal((await call("get")).rendered.stats.episodeCount, 2);
   });
