@@ -5,6 +5,7 @@ import path from "node:path";
 import { dashboardController } from "./lib/controllers/dashboard.js";
 import { episodesController } from "./lib/controllers/episodes.js";
 import { openFormatsController } from "./lib/controllers/open-formats.js";
+import { podcastsController } from "./lib/controllers/podcasts.js";
 import { sourcesController } from "./lib/controllers/sources.js";
 import { startSync } from "./lib/sync.js";
 
@@ -59,16 +60,22 @@ export default class PodrollEndpoint {
    * Admin dashboard and management
    */
   get routes() {
-    // Dashboard
-    protectedRouter.get("/", dashboardController.get);
+    // Podcasts
+    protectedRouter.get("/", podcastsController.list);
+    protectedRouter.get("/podcasts/new", podcastsController.newForm);
+    protectedRouter.post("/podcasts", podcastsController.create);
+    protectedRouter.post("/import", podcastsController.importFile);
+    protectedRouter.get("/podcasts/:id", podcastsController.edit);
+    protectedRouter.post("/podcasts/:id", podcastsController.update);
+    protectedRouter.post("/podcasts/:id/remove", podcastsController.remove);
+    protectedRouter.post("/podcasts/:id/hide", podcastsController.hide);
+    protectedRouter.post("/podcasts/:id/show", podcastsController.show);
+    protectedRouter.post("/podcasts/:id/refresh", podcastsController.refresh);
 
-    // Save settings
+    // Where they come from, and syncing
+    protectedRouter.get("/sources", dashboardController.get);
     protectedRouter.post("/settings", dashboardController.saveSettings);
-
-    // Manual sync trigger
     protectedRouter.post("/sync", dashboardController.sync);
-
-    // Clear and re-sync
     protectedRouter.post("/clear-resync", dashboardController.clearResync);
 
     return protectedRouter;

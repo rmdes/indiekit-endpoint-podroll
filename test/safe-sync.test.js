@@ -178,7 +178,6 @@ describe("the page", () => {
     await dashboardController[name](request, response);
     return { message: request.session.messages?.[0], rendered };
   };
-  const file = (text) => ({ opmlFile: { name: "x.opml", mimetype: "text/xml", size: text.length, data: Buffer.from(text) } });
 
   it("says a sync failed when it did", async () => {
     const list = await call("sync", { config: { opmlUrl: `${base}/gone.opml` } });
@@ -193,27 +192,21 @@ describe("the page", () => {
     assert.equal((await call("sync")).message.type, "error", "nothing to sync");
   });
 
-  it("starts a sync when the settings are saved", async () => {
-    const { message } = await call("saveSettings", { files: file(opml("/a")) });
+  it("starts a sync when the settings are saved, and takes web addresses only", async () => {
+    pages["/list.opml"] = opml("/a");
+    const { message } = await call("saveSettings", { body: { opmlUrl: `${base}/list.opml`, episodesUrl: "file:///etc/passwd" } });
     assert.equal(message.type, "success");
     // Waits for the one that was started
     await runSync(db, options());
     assert.deepEqual(podcasts(), ["/a"]);
     assert.deepEqual(guids(), ["ep-1", "ep-2"]);
-  });
-
-  it("refuses a file without podcasts, and keeps the one there", async () => {
-    await call("saveSettings", { files: file(opml("/a")) });
-    for (const text of [`<opml version="2.0"><body/></opml>`, "<opml", "hello"]) {
-      assert.equal((await call("saveSettings", { files: file(text) })).message.type, "error", text);
-    }
-    assert.match((await db.collection("podrollMeta").findOne({ key: "settings" })).opmlUpload, /\/a/);
+    assert.equal((await db.collection("podrollMeta").findOne({ key: "settings" })).episodesUrl, "");
   });
 
   it("shows what went wrong last time, also when the timer ran it", async () => {
     await runSync(db, options({ opmlUpload: opml("/a", "/gone") }));
-    const { rendered } = await call("get");
-    assert.deepEqual(rendered.lastSync.failed, [{ title: "Pod /gone", error: "HTTP 503" }]);
-    assert.equal(rendered.stats.episodeCount, 2);
+    const { failed } = await db.collection("podrollMeta").findOne({ key: "lastSync" });
+    assert.deepEqual(failed, [{ title: "Pod /gone", error: "HTTP 503" }]);
+    assert.equal((await call("get")).rendered.stats.episodeCount, 2);
   });
 });

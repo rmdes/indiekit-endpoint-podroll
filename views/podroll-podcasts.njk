@@ -1,0 +1,79 @@
+{% extends "layouts/podroll.njk" %}
+
+{% macro act(podcast, action, text, warning) %}
+<form method="post" action="{{ mountPath }}/podcasts/{{ podcast.id }}/{{ action }}"{% if warning %} data-confirm="{{ warning }}" onsubmit="return confirm(this.dataset.confirm)"{% endif %}>
+  {{ button({
+    type: "submit",
+    classes: "button--small " + ("button--warning" if warning else "button--secondary"),
+    text: text,
+    attributes: { "aria-label": text + ": " + podcast.title }
+  }) }}
+</form>
+{% endmacro %}
+
+{% block podroll %}
+  <div class="podroll-actions">
+    {{ button({ href: mountPath + "/podcasts/new", text: __("podroll.add") }) }}
+    {{ button({ href: mountPath + "/sources", classes: "button--secondary", text: __("podroll.sources") }) }}
+    <form method="post" action="{{ mountPath }}/sync">
+      {{ button({ type: "submit", classes: "button--secondary", text: __("podroll.syncNow") }) }}
+    </form>
+  </div>
+
+  {% if lastSync %}
+  <p class="podroll-meta">{{ __("podroll.lastSync") }}: {{ lastSync.timestamp | date("PPp") }}</p>
+  {% if lastSync.error %}<p class="podroll-error">{{ lastSync.error }}</p>{% endif %}
+  {% endif %}
+
+  {% if total == 0 %}
+  {{ prose({ text: __("podroll.empty") }) }}
+  {% else %}
+  <nav aria-label="{{ __("podroll.filter.title") }}">
+    <ul class="podroll-filters">
+      {% for filter in filters %}
+      <li><a href="{{ filter.href }}"{% if filter.current %} aria-current="true"{% endif %}>
+        {%- if filter.name == "list" %}{{ __("podroll.from.freshRss" if hasFreshRss else "podroll.from.list") }}
+        {%- elif filter.name == "own" %}{{ __("podroll.from.own") }}
+        {%- else %}{{ __("podroll.filter." + filter.name) }}{% endif %} ({{ filter.count }})</a></li>
+      {% endfor %}
+    </ul>
+  </nav>
+  <form class="podroll-search" method="get" role="search">
+    {% if status != "all" %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+    <div>
+      <label for="podroll-q">{{ __("podroll.searchLabel") }}</label>
+      <input class="input" id="podroll-q" name="q" type="search" value="{{ q }}" autocomplete="off">
+    </div>
+    {{ button({ type: "submit", classes: "button--secondary", text: __("podroll.search") }) }}
+    {% if q %}<a href="{{ "?status=" + status if status != "all" else "?" }}">{{ __("podroll.searchClear") }}</a>{% endif %}
+  </form>
+  {% if podcasts.length == 0 %}<p>{{ __("podroll.filter.none") }}</p>{% endif %}
+  <ul class="podroll-list">
+    {% for podcast in podcasts %}
+    <li>
+      <div class="podroll-podcast">
+        <h2>{% if podcast.htmlUrl %}<a href="{{ podcast.htmlUrl }}" target="_blank" rel="noopener">{{ podcast.title }}</a>{% else %}{{ podcast.title }}{% endif %}</h2>
+        {% if podcast.hidden %}{{ badge({ color: "yellow", text: __("podroll.filter.hidden") }) }}{% endif %}
+        {% if podcast.lastError %}{{ badge({ color: "red", text: __("podroll.error") }) }}{% endif %}
+      </div>
+      <p class="podroll-meta">
+        {{- __("podroll.from.own") if podcast.from == "own" else (__("podroll.from.freshRss") if hasFreshRss else __("podroll.from.list")) }}
+        {%- if podcast.category %} · {{ podcast.category }}{% endif %} · {{ __("podroll.episodes", { count: podcast.count }) }}
+        {%- if podcast.latest %} · {{ __("podroll.latest") }}: {{ podcast.latest.published | date("PP") }}{% endif -%}
+      </p>
+      <p class="podroll-meta podroll-url">{{ podcast.xmlUrl }}</p>
+      {% if podcast.lastError %}
+      <p class="podroll-error">{{ podcast.lastError }} ({{ podcast.lastCheckedAt | date("PPp") }})</p>
+      {% endif %}
+      <div class="podroll-actions">
+        {% if podcast.from == "own" or not hasFreshRss %}{{ act(podcast, "refresh", __("podroll.refresh")) }}{% endif %}
+        {% if podcast.from == "own" %}{{ button({ href: mountPath + "/podcasts/" + podcast.id, classes: "button--small button--secondary", text: __("podroll.edit"), attributes: { "aria-label": __("podroll.edit") + ": " + podcast.title } }) }}{% endif %}
+        {% if podcast.hidden %}{{ act(podcast, "show", __("podroll.show")) }}{% else %}{{ act(podcast, "hide", __("podroll.hide")) }}{% endif %}
+        {% if podcast.from == "own" %}{{ act(podcast, "remove", __("podroll.remove"), __("podroll.removeConfirm", { title: podcast.title, count: podcast.count })) }}{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {{ pagination(pages) }}
+  {% endif %}
+{% endblock %}

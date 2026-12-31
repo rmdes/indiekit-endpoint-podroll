@@ -89,7 +89,7 @@ describe("sync without FreshRSS", () => {
 
   it("reads every podcast in the OPML list on the first run", async () => {
     const result = await sync(["/a", "/b"]);
-    assert.equal(result.episodes.success, true);
+    assert.equal(result.error, undefined);
     assert.deepEqual(guids(), ["ep-1", "ep-2", "ep-3"]);
     assert.ok((await db.collection("podrollMeta").findOne({ key: "lastEpisodesSync" })).timestamp);
   });
@@ -121,7 +121,7 @@ describe("sync without FreshRSS", () => {
   it("keeps the list and its episodes when the OPML comes back empty", async () => {
     await sync(["/a", "/b"]);
     const result = await sync([]);
-    assert.equal(result.sources.success, false);
+    assert.match(result.error, /^OPML/);
     assert.equal(db.collection("podrollSources").docs.length, 2);
     assert.deepEqual(guids(), ["ep-1", "ep-2", "ep-3"]);
   });

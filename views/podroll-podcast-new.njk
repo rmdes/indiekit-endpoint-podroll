@@ -1,0 +1,15 @@
+{% extends "layouts/podroll.njk" %}
+
+{% block podroll %}
+  <form method="post" action="{{ mountPath }}/podcasts" class="podroll-form">
+    <div class="podroll-field">
+      <label class="label" for="url">{{ __("podroll.address") }}</label>
+      <span class="hint" id="url-hint">{{ __("podroll.addressHelp") }}</span>
+      <input class="input" type="url" id="url" name="url" value="{{ url }}" aria-describedby="url-hint" placeholder="https://…" required>
+    </div>
+    <div class="podroll-actions">
+      {{ button({ type: "submit", text: __("podroll.add") }) }}
+      {{ button({ href: mountPath + "/sources#own", classes: "button--secondary", text: __("podroll.importFile") }) }}
+    </div>
+  </form>
+{% endblock %}

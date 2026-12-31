@@ -1,6 +1,6 @@
 {
   "name": "@rmdes/indiekit-endpoint-podroll",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Podcast roll endpoint for Indiekit. Collects episodes from the podcasts you follow and publishes them as JSON Feed and OPML.",
   "keywords": [
     "indiekit",

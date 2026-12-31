@@ -1,6 +1,46 @@
 {% extends "layouts/podroll.njk" %}
 
 {% block podroll %}
+  {# Where the podcasts come from: FreshRSS, and a list of your own #}
+  {{ prose({ text: __("podroll.configurationHelp") }) }}
+
+  <form method="post" action="{{ mountPath }}/settings" class="podroll-form">
+    {% call section({ title: __("podroll.freshRss") }) %}
+      {{ prose({ text: __("podroll.freshRssHelp") }) }}
+      <div class="podroll-field">
+        <label class="label" for="opmlUrl">{{ __("podroll.opmlUrl") }}</label>
+        <span class="hint" id="opmlUrl-hint">{{ __("podroll.opmlUrlHelp") }}</span>
+        <input class="input" type="url" id="opmlUrl" name="opmlUrl" value="{{ config.opmlUrl }}" aria-describedby="opmlUrl-hint" placeholder="https://…&amp;f=opml">
+      </div>
+      <div class="podroll-field">
+        <label class="label" for="episodesUrl">{{ __("podroll.episodesUrl") }}</label>
+        <span class="hint" id="episodesUrl-hint">{{ __("podroll.episodesUrlHelp") }}</span>
+        <input class="input" type="url" id="episodesUrl" name="episodesUrl" value="{{ config.episodesUrl }}" aria-describedby="episodesUrl-hint" placeholder="https://…&amp;f=greader">
+      </div>
+    {% endcall %}
+
+    <div>
+      {{ button({ type: "submit", text: __("podroll.saveSettings") }) }}
+    </div>
+  </form>
+
+  <div id="own">
+  {% call section({ title: __("podroll.ownList") }) %}
+    {{ prose({ text: __("podroll.ownListHelp") }) }}
+    <form method="post" action="{{ mountPath }}/import" class="podroll-form" enctype="multipart/form-data">
+      <div class="podroll-field">
+        <label class="label" for="opmlFile">{{ __("podroll.opmlFile") }}</label>
+        <span class="hint" id="opmlFile-hint">{{ __("podroll.opmlFileHelp") }}</span>
+        <input class="input" type="file" id="opmlFile" name="opmlFile" accept=".opml,.xml,text/xml,application/xml" aria-describedby="opmlFile-hint" required>
+      </div>
+      <div class="podroll-actions">
+        {{ button({ type: "submit", text: __("podroll.importFile") }) }}
+        {{ button({ href: mountPath + "/podcasts/new", classes: "button--secondary", text: __("podroll.add") }) }}
+      </div>
+    </form>
+  {% endcall %}
+  </div>
+
   {# Stats #}
   {% call section({ title: __("podroll.stats") }) %}
     <dl class="podroll-stats">
@@ -20,69 +60,12 @@
         <dt>{{ __("podroll.lastSourcesSync") }}</dt>
         <dd>{% if stats.lastSourcesSync %}{{ stats.lastSourcesSync | date("PPpp") }}{% else %}{{ __("podroll.never") }}{% endif %}</dd>
       </div>
+      <div class="podroll-stat">
+        <dt>{{ __("podroll.syncInterval") }}</dt>
+        <dd>{{ (config.syncInterval / 60000) | round }} {{ __("podroll.minutes") }}</dd>
+      </div>
     </dl>
   {% endcall %}
-
-  {# What went wrong at the last sync, whoever started it #}
-  {% if lastSync.error or lastSync.failed.length > 0 %}
-  {% call section({ title: __("podroll.problems") }) %}
-    <ul class="podroll-problems">
-      {% if lastSync.error %}<li>{{ lastSync.error }}</li>{% endif %}
-      {% for podcast in lastSync.failed %}
-      <li><strong>{{ podcast.title }}</strong>: {{ podcast.error }}</li>
-      {% endfor %}
-    </ul>
-    <p class="hint">{{ __("podroll.problemsHelp") }}</p>
-  {% endcall %}
-  {% endif %}
-
-  {# Where the podcasts come from: FreshRSS, or an OPML file #}
-  <form method="post" action="{{ mountPath }}/settings" class="podroll-form" enctype="multipart/form-data">
-    {{ prose({ text: __("podroll.configurationHelp") }) }}
-
-    {% call section({ title: __("podroll.freshRss") }) %}
-      {{ prose({ text: __("podroll.freshRssHelp") }) }}
-      <div class="podroll-field">
-        <label class="label" for="opmlUrl">{{ __("podroll.opmlUrl") }}</label>
-        <span class="hint" id="opmlUrl-hint">{{ __("podroll.opmlUrlHelp") }}</span>
-        <input class="input" type="url" id="opmlUrl" name="opmlUrl" value="{{ config.opmlUrl }}" aria-describedby="opmlUrl-hint" placeholder="https://…&amp;f=opml">
-      </div>
-      <div class="podroll-field">
-        <label class="label" for="episodesUrl">{{ __("podroll.episodesUrl") }}</label>
-        <span class="hint" id="episodesUrl-hint">{{ __("podroll.episodesUrlHelp") }}</span>
-        <input class="input" type="url" id="episodesUrl" name="episodesUrl" value="{{ config.episodesUrl }}" aria-describedby="episodesUrl-hint" placeholder="https://…&amp;f=greader">
-      </div>
-    {% endcall %}
-
-    {% call section({ title: __("podroll.ownList") }) %}
-      {{ prose({ text: __("podroll.ownListHelp") }) }}
-      <div class="podroll-field">
-        <label class="label" for="opmlFile">{{ __("podroll.opmlFile") }}</label>
-        <span class="hint" id="opmlFile-hint">{{ __("podroll.opmlFileHelp") }}</span>
-        <input class="input" type="file" id="opmlFile" name="opmlFile" accept=".opml,.xml,text/xml,application/xml" aria-describedby="opmlFile-hint">
-      </div>
-      {% if config.hasOpmlUpload %}
-      <p class="hint">{{ __("podroll.opmlFileActive") }}</p>
-      <div class="podroll-field">
-        <label class="checkbox" for="clearOpmlFile">
-          <input type="checkbox" id="clearOpmlFile" name="clearOpmlFile" value="1">
-          {{ __("podroll.clearOpmlFile") }}
-        </label>
-      </div>
-      {% endif %}
-    {% endcall %}
-
-    <dl class="podroll-field-static">
-      <dt>{{ __("podroll.syncInterval") }}</dt>
-      <dd>{{ (config.syncInterval / 60000) | round }} {{ __("podroll.minutes") }}</dd>
-    </dl>
-    <div>
-      {{ button({
-        type: "submit",
-        text: __("podroll.saveSettings")
-      }) }}
-    </div>
-  </form>
 
   {# Actions #}
   {% call section({ title: __("podroll.actions") }) %}
