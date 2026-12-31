@@ -77,7 +77,7 @@ class Collection {
   }
 }
 
-export const createDatabase = () => {
+export const createCollections = () => {
   const collections = {};
-  return { collection: (name) => (collections[name] ??= new Collection()) };
+  return { get: (name) => (collections[name] ??= new Collection()) };
 };

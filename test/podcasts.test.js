@@ -8,7 +8,7 @@ import { podcastsController } from "../lib/controllers/podcasts.js";
 import { sourcesController } from "../lib/controllers/sources.js";
 import { getId } from "../lib/podcasts.js";
 import { runSync, startAgain } from "../lib/sync.js";
-import { createDatabase } from "./support/database.js";
+import { createCollections } from "./support/database.js";
 
 const item = (n) =>
   `<item><title>E${n}</title><guid>ep-${n}</guid><link>https://x.example/${n}</link><pubDate>${new Date(Date.UTC(2026, 0, n)).toUTCString()}</pubDate><enclosure url="https://x.example/${n}.mp3" type="audio/mpeg"/></item>`;
@@ -19,7 +19,7 @@ const outline = (path, title = `Pod ${path}`) => `<outline text="${title}" xmlUr
 const opml = (...outlines) => `<opml version="2.0"><body>${outlines.join("")}</body></opml>`;
 const fresh = (...episodes) =>
   JSON.stringify({ items: episodes.map(([n, path, title = `Pod ${path}`]) => ({ id: `f${n}`, guid: `fresh-${n}`, title: `F${n}`, published: 1767225600 + n, origin: { title, feedUrl: path && base + path } })) });
-const docs = (name) => db.collection(name).docs;
+const docs = (name) => db.get(name).docs;
 const podcast = (path) => docs("podrollSources").find(({ xmlUrl }) => xmlUrl === base + path);
 const list = () => docs("podrollSources").map(({ xmlUrl, from }) => `${xmlUrl.replace(base, "")} ${from}`).sort();
 const guids = () => docs("podrollEpisodes").map(({ guid }) => guid).sort();
@@ -31,7 +31,7 @@ const call = async (handler, { params = {}, query = {}, body = {}, files } = {})
   const request = {
     baseUrl: "/podrollapi", params, query, body, files, session: {},
     __: (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key),
-    app: { locals: { application: { url: "https://me.example", getPodrollDb: () => db, podrollConfig: config } } },
+    app: { locals: { application: { url: "https://me.example", collections: db, podrollConfig: config } } },
   };
   const response = {
     __: request.__, locals: { __: request.__ },
@@ -66,7 +66,7 @@ beforeEach(() => {
     "/list.opml": opml(outline("/a"), outline("/b")),
     "/fresh?x=1&nb=200": fresh([1, "/a"], [2, "/b"]),
   };
-  db = createDatabase();
+  db = createCollections();
   config = { episodesUrl: "", opmlUrl: "", opmlUpload: "", fetchTimeout: 2000, maxEpisodes: 200, fetchCount: 200, syncInterval: 900_000 };
 });
 
@@ -130,18 +130,18 @@ describe("FreshRSS and a list of your own, together", () => {
 
 describe("sites that used an earlier version", () => {
   it("takes an uploaded file over once, into your own list", async () => {
-    await db.collection("podrollMeta").insertOne({ key: "settings", episodesUrl: "", opmlUrl: "", opmlUpload: opml(outline("/a"), outline("/b")) });
-    await db.collection("podrollSources").insertOne({ title: "Pod /a", xmlUrl: `${base}/a`, htmlUrl: "", category: "", order: 0 });
+    await db.get("podrollMeta").insertOne({ key: "settings", episodesUrl: "", opmlUrl: "", opmlUpload: opml(outline("/a"), outline("/b")) });
+    await db.get("podrollSources").insertOne({ title: "Pod /a", xmlUrl: `${base}/a`, htmlUrl: "", category: "", order: 0 });
     await sync();
     assert.deepEqual(list(), ["/a own", "/b own"]);
-    assert.equal((await db.collection("podrollMeta").findOne({ key: "settings" })).opmlUpload, "");
+    assert.equal((await db.get("podrollMeta").findOne({ key: "settings" })).opmlUpload, "");
     await act("remove", "/a");
     await sync();
     assert.deepEqual(list(), ["/b own"], "the file does not bring it back");
   });
 
   it("keeps a list without any known origin", async () => {
-    await db.collection("podrollSources").insertOne({ title: "Pod /a", xmlUrl: `${base}/a`, htmlUrl: "", category: "", order: 0 });
+    await db.get("podrollSources").insertOne({ title: "Pod /a", xmlUrl: `${base}/a`, htmlUrl: "", category: "", order: 0 });
     await sync();
     assert.deepEqual(list(), ["/a own"]);
   });

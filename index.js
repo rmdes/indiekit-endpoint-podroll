@@ -106,17 +106,19 @@ export default class PodrollEndpoint {
   init(Indiekit) {
     Indiekit.addEndpoint(this);
 
-    // Add MongoDB collections
-    Indiekit.addCollection("podrollEpisodes");
-    Indiekit.addCollection("podrollSources");
-    Indiekit.addCollection("podrollMeta");
+    // Indiekit sets this at each request, but background work can start before
+    // the first one
+    Indiekit.config.application.collections = Indiekit.collections;
+    Indiekit.addCollection("podrollEpisodes", [
+      { key: { id: 1 } },
+      { key: { "origin.feedUrl": 1 } },
+    ]);
+    Indiekit.addCollection("podrollSources", [{ key: { xmlUrl: 1 } }]);
+    Indiekit.addCollection("podrollMeta", [{ key: { key: 1 } }]);
 
     // Store config in application for controller access
     Indiekit.config.application.podrollConfig = this.options;
     Indiekit.config.application.podrollEndpoint = this.mountPath;
-
-    // Store database getter for controller access
-    Indiekit.config.application.getPodrollDb = () => Indiekit.database;
 
     // Episodes and podcasts may be configured later, from the admin dashboard;
     // each sync reads the settings saved there.
