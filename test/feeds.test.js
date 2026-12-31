@@ -66,6 +66,8 @@ describe("sync without FreshRSS", () => {
   before(async () => {
     server = createServer((request, response) => {
       requests.push(request);
+      // Some servers refuse a request that does not accept just anything
+      if (!request.headers.accept.includes("*/*")) return response.writeHead(406).end();
       const body = feeds[request.url];
       if (!body) return response.writeHead(500).end();
       if (request.headers["if-none-match"] === `"${body.length}"`) return response.writeHead(304).end();
