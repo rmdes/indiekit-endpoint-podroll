@@ -44,7 +44,10 @@ Think of it as the data layer for a "blogroll, but for podcasts".
 ┌──────────────────────────────────────────────────────────────┐
 │                    ADMIN UI (protected)                      │
 ├──────────────────────────────────────────────────────────────┤
-│ GET /podrollapi/ → Dashboard (stats, manual sync)            │
+│ GET /podrollapi/ → Podcasts, with filters and search         │
+│ GET, POST /podrollapi/podcasts… → Add, edit, hide, remove    │
+│ GET /podrollapi/sources → FreshRSS, import, stats            │
+│ POST /podrollapi/import → Import an OPML file                │
 │ POST /podrollapi/sync → Trigger sync now                     │
 │ POST /podrollapi/clear-resync → Replace stored episodes      │
 │ POST /podrollapi/settings → Save list and FreshRSS URLs      │
@@ -565,9 +568,15 @@ If you have more than 200 subscribed podcasts with recent episodes, increase `fe
 }
 ```
 
-### OPML Replacement Strategy
+### Who is in charge of a podcast
 
-The stored podcasts follow the OPML list: those no longer on it are deleted, the others are updated in place, one document for each `xmlUrl`. The collection is never emptied on the way, because a website can build during a sync. Manual edits to `podrollSources` are lost.
+`podrollSources` has one document for each feed address (`lib/podcasts.js`). `from` is `list` for podcasts at `opmlUrl` (FreshRSS), which follow that list, and `own` for those added or imported in Indiekit. An own podcast that turns up on the list keeps its own name, website and category in `own`, and gets them back when it leaves. Documents are updated in place: a website can build during a sync, and must never find an empty collection.
+
+Episodes of `list` podcasts come from FreshRSS when `episodesUrl` is set. All others are read from their feed, and marked `via: "feed"`: only those are ever trimmed.
+
+`hidden` is on the podcast and copied to its episodes, so that public queries can leave them out (`VISIBLE`). FreshRSS keeps the address a podcast had when an episode came out, so episodes of `list` podcasts are matched by address or name (`episodesOf`).
+
+An uploaded file kept in the settings by versions before 1.3.0 is imported into the own list at the first sync, and then removed.
 
 ### HTML Entity Encoding
 

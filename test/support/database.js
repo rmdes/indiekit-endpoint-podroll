@@ -6,6 +6,7 @@
 const get = (doc, key) => key.split(".").reduce((o, k) => o?.[k], doc);
 const matches = (doc, query) =>
   Object.entries(query).every(([key, want]) => {
+    if (key === "$or") return want.some((each) => matches(doc, each));
     const value = get(doc, key);
     if (want === null || typeof want !== "object") return value === want;
     return Object.entries(want).every(([operator, operand]) => {
@@ -49,6 +50,27 @@ class Collection {
   }
   async insertMany(docs) {
     this.docs.push(...docs);
+  }
+  async insertOne(doc) {
+    this.docs.push(doc);
+  }
+  #set(docs, update) {
+    if (Object.keys(update).join() !== "$set") throw new Error("only $set here");
+    for (const doc of docs) {
+      for (const [path, value] of Object.entries(update.$set)) {
+        if (value === undefined) throw new Error(`Cannot store undefined at ${path}`);
+        const keys = path.split(".");
+        const last = keys.pop();
+        keys.reduce((target, key) => (target[key] ??= {}), doc)[last] = value;
+      }
+    }
+    return { modifiedCount: docs.length };
+  }
+  async updateOne(query, update) {
+    return this.#set(this.docs.filter((doc) => matches(doc, query)).slice(0, 1), update);
+  }
+  async updateMany(query, update) {
+    return this.#set(this.docs.filter((doc) => matches(doc, query)), update);
   }
   async deleteMany(query) {
     this.docs = this.docs.filter((doc) => !matches(doc, query));

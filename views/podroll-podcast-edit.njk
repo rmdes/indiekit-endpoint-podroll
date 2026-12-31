@@ -1,0 +1,23 @@
+{% extends "layouts/podroll.njk" %}
+
+{% block podroll %}
+  <p class="podroll-meta podroll-url">{{ podcast.xmlUrl }}</p>
+  <form method="post" action="{{ mountPath }}/podcasts/{{ id }}" class="podroll-form">
+    <div class="podroll-field">
+      <label class="label" for="title">{{ __("podroll.name") }}</label>
+      <input class="input" type="text" id="title" name="title" value="{{ podcast.title }}" required>
+    </div>
+    <div class="podroll-field">
+      <label class="label" for="htmlUrl">{{ __("podroll.website") }}</label>
+      <input class="input" type="url" id="htmlUrl" name="htmlUrl" value="{{ podcast.htmlUrl }}" placeholder="https://…">
+    </div>
+    <div class="podroll-field">
+      <label class="label" for="category">{{ __("podroll.category") }}</label>
+      <input class="input" type="text" id="category" name="category" value="{{ podcast.category }}">
+    </div>
+    <div class="podroll-actions">
+      {{ button({ type: "submit", text: __("podroll.save") }) }}
+      {{ button({ href: mountPath + "/", classes: "button--secondary", text: __("podroll.cancel") }) }}
+    </div>
+  </form>
+{% endblock %}
